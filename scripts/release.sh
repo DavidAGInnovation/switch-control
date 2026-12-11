@@ -29,6 +29,7 @@ fi
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+export PYTHONDONTWRITEBYTECODE=1
 VERSION="$(python3 -c 'import sys; sys.path.insert(0, "scripts"); import assemble_release; print(assemble_release.VERSION)')"
 TAG="v${VERSION}"
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/switch-control-release-${VERSION}.XXXXXX")"
@@ -38,6 +39,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+export TMPDIR="$WORK_DIR"
 
 OUT_DIR="$WORK_DIR/release"
 python3 "$ROOT_DIR/scripts/assemble_release.py" "$OUT_DIR" --mbedtls-root "$MBEDTLS_ROOT"
