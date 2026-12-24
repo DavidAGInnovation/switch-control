@@ -40,6 +40,7 @@ static int api_rest(int fd,ApiRequest *r){
     if((!strcmp(route,"/settings/datetime")||!strcmp(route,"/settings/auto-time"))&&get){if(!api_run(fd,"clockInfo"))return 500;api_capture_json();return 200;}
     if(!strcmp(route,"/lifecycle")&&get){if(!api_run(fd,"lifecycleInfo"))return 500;api_capture_json();return 200;}
     if(!strcmp(route,"/titles")&&get){char cursor[32]="0";api_query(r->target,"cursor",cursor,sizeof(cursor));uint64_t n;if(!sd_number(cursor,&n)||n>100000)return 400;snprintf(command,sizeof(command),"listTitles %u",(unsigned)n);if(!api_run(fd,command))return 500;api_capture_json();return 200;}
+    if(!strcmp(route,"/dlcs")&&get){char cursor[32]="0",storage[16];uint64_t n;if(!api_query(r->target,"storage",storage,sizeof(storage))||(strcmp(storage,"sd")&&strcmp(storage,"internal")&&strcmp(storage,"gamecard"))||(strstr(r->target,"cursor=")&&!api_query(r->target,"cursor",cursor,sizeof(cursor)))||!sd_number(cursor,&n)||n>8192||n%16)return 400;snprintf(command,sizeof(command),"listDlcs %s %u",storage,(unsigned)n);if(!api_run(fd,command))return 500;api_capture_json();return 200;}
     if(!strcmp(route,"/screenshot")&&get){if(!api_run(fd,"pixelPeek"))return 500;unsigned char *line=memchr(api_capture,'\n',api_captured);if(!line||memcmp(api_capture,"JPEG ",5))return 500;size_t n=api_captured-(size_t)(line+1-api_capture);api_out(line+1,n);return 200;}
     const char *tool=NULL;if(!strncmp(route,"/tools/",7)&&post)tool=route+7;
     else if(!strcmp(route,"/input/tap")&&post)tool="tap_buttons";

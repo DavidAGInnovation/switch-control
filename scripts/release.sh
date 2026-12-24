@@ -45,7 +45,9 @@ OUT_DIR="$WORK_DIR/release"
 python3 "$ROOT_DIR/scripts/assemble_release.py" "$OUT_DIR" --mbedtls-root "$MBEDTLS_ROOT"
 
 ZIP_FILE="switch-control-${VERSION}.zip"
-(cd "$OUT_DIR" && /usr/bin/shasum -a 256 "$ZIP_FILE" release.json > SHA256SUMS)
+SOURCE_FILE="switch-control-${VERSION}-mbedtls-source.tar.gz"
+python3 "$ROOT_DIR/scripts/dependency_source.py" "$MBEDTLS_ROOT" "$OUT_DIR/$SOURCE_FILE"
+(cd "$OUT_DIR" && /usr/bin/shasum -a 256 "$ZIP_FILE" release.json "$SOURCE_FILE" > SHA256SUMS)
 cat "$OUT_DIR/SHA256SUMS"
 
 if [[ "$DRY_RUN" == "1" ]]; then
@@ -59,11 +61,11 @@ if ! git rev-parse "$TAG" >/dev/null 2>&1; then
 fi
 
 if [[ -n "$NOTES_FILE" ]]; then
-  gh release create "$TAG" "$OUT_DIR/$ZIP_FILE" "$OUT_DIR/release.json" "$OUT_DIR/SHA256SUMS" \
+  gh release create "$TAG" "$OUT_DIR/$ZIP_FILE" "$OUT_DIR/release.json" "$OUT_DIR/$SOURCE_FILE" "$OUT_DIR/SHA256SUMS" \
     --title "Switch Control ${VERSION}" \
     --notes-file "$NOTES_FILE"
 else
-  gh release create "$TAG" "$OUT_DIR/$ZIP_FILE" "$OUT_DIR/release.json" "$OUT_DIR/SHA256SUMS" \
+  gh release create "$TAG" "$OUT_DIR/$ZIP_FILE" "$OUT_DIR/release.json" "$OUT_DIR/$SOURCE_FILE" "$OUT_DIR/SHA256SUMS" \
     --title "Switch Control ${VERSION}" \
     --generate-notes
 fi

@@ -4,7 +4,7 @@ from pathlib import Path
 from .wifi_tls_controller import command
 from .sd_files import Files,path_arg,FileError
 from .discovery import discover
-VERSION='0.5.1'
+VERSION='0.6.0'
 BUTTONS={'A','B','X','Y','L','R','ZL','ZR','PLUS','MINUS','UP','DOWN','LEFT','RIGHT','LSTICK','RSTICK','HOME','CAPTURE'}
 ALIASES={'UP':'DUP','DOWN':'DDOWN','LEFT':'DLEFT','RIGHT':'DRIGHT'}
 
@@ -120,6 +120,7 @@ class Switch:
                 return json.loads(self.raw(wire))
             if name in ('network_status','lifecycle_status'):return json.loads(self.raw('networkInfo' if name=='network_status' else 'lifecycleInfo'))
             if name=='list_installed_titles':return json.loads(self.raw('listTitles '+str(args.get('cursor',0))))
+            if name=='list_installed_dlcs':return json.loads(self.raw('listDlcs '+args['storage']+' '+str(args.get('cursor',0))))
             if name in ('input_status','cancel_input','renew_input'):
                 cmd={'input_status':'inputStatus','cancel_input':'inputCancel','renew_input':'inputRenew'}[name]+' '+args['action']
                 if name=='renew_input':cmd+=' '+str(args['lease_ms'])
@@ -170,6 +171,7 @@ tool('set_datetime','Set manual time and disable automatic sync. Supply either a
 tool('set_dns','Schedule a saved-profile DNS update. automatic=true restores automatic DNS; otherwise primary IPv4 is required and secondary defaults to 0.0.0.0. Returns operation ID; connection may reset. Query dns_update_status after reconnect; never replay a write.',{'automatic':{'type':'boolean'},'primary':STRING,'secondary':STRING},['automatic'])
 tool('dns_update_status','Last scheduled DNS operation state and native result; excludes network credentials.',read=True)
 tool('list_installed_titles','Read installed application IDs and names, in pages of 16.',{'cursor':{'type':'integer','minimum':0,'maximum':100000}},read=True)
+tool('list_installed_dlcs','Read installed DLC IDs, versions, storage and content completeness, in pages of 16. Reports storage/enumeration failures separately from absent removable media.',{'storage':{'type':'string','enum':['sd','internal','gamecard']},'cursor':{'type':'integer','minimum':0,'maximum':8192}},['storage'],read=True)
 tool('set_stick','Move an analog stick for 1..10000 ms. Above 1000 ms returns a cancellable action token. Positive Y is up.',{'side':{'type':'string','enum':['left','right']},'x':NUMBER,'y':NUMBER,'duration_ms':MS},['side','x','y'])
 tool('clear_input','Release input and detach the virtual controller.')
 tool('set_system','Change brightness/volume (0..1), auto_brightness (boolean), theme (light/dark), or nickname. Theme may require HOME to reload.',{'name':{'type':'string','enum':['brightness','volume','auto_brightness','theme','nickname']},'value':{'type':['string','number','boolean']}},['name','value'])

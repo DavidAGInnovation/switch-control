@@ -20,7 +20,8 @@ BACKEND=r'''static char last_command[2048];
 static bool dispatch(int fd,const char *line){
  if(!strcmp(line,"getApiInfo"))return api_info(fd);
  if(!strncmp(line,"fs",2))return sd_files_command(fd,line);
- if(!strcmp(line,"systemStatus")){char out[2200];snprintf(out,sizeof(out),"{\"version\":\"0.5.1\",\"last\":\"%s\"}\n",last_command);return send_all(fd,out,strlen(out));}
+ if(!strcmp(line,"systemStatus")){char out[2200];snprintf(out,sizeof(out),"{\"version\":\"0.6.0\",\"last\":\"%s\"}\n",last_command);return send_all(fd,out,strlen(out));}
+ if(!strncmp(line,"listDlcs ",9)){char out[512],storage[16];unsigned cursor;strncpy(last_command,line,sizeof(last_command)-1);if(sscanf(line+9,"%15s %u",storage,&cursor)!=2)return false;snprintf(out,sizeof(out),"{\"storage\":\"%s\",\"available\":true,\"complete\":true,\"dlcs\":[],\"total\":0,\"next\":-1,\"snapshot\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"enumeration_error\":\"\"}\n",storage);return send_all(fd,out,strlen(out));}
  if(!strcmp(line,"pixelPeek"))return send_all(fd,"JPEG 4\n\xff\xd8\xff\xd9",11);
  strncpy(last_command,line,sizeof(last_command)-1);return send_all(fd,"OK\n",3);
 }
@@ -116,6 +117,18 @@ class NativeApiTest(unittest.TestCase):
   for route,body in [('/network/dns',{'automatic':True,'primary':'1.1.1.1'}),('/network/dns',{'automatic':False,'primary':'0.0.0.0'}),('/network/dns',{'automatic':False,'primary':'1.1.1.1','secondary':'not-an-ip'}),('/settings/auto-time',{'enabled':1}),('/settings/datetime',{'timestamp':1800000000,'year':2026}),('/settings/datetime',{'year':2026,'month':2,'day':29,'hour':0,'minute':0,'second':0})]:
    self.assertEqual(self.request('POST',route,body)[0],400,body)
   r=self.mcp('tools/call',{'name':'set_auto_time','arguments':{'enabled':True}});self.assertFalse(r['result']['isError'])
+ def test_dlc_inventory_rest_and_mcp_routes_validate_and_map_storage_cursor(self):
+  for storage in ['sd','internal','gamecard']:
+   status,data,_=self.request('GET',f'/dlcs?storage={storage}&cursor=16')
+   self.assertEqual(status,200,data);page=json.loads(data);self.assertEqual(page['enumeration_error'],'');self.assertTrue(page['complete'])
+   self.assertEqual(json.loads(self.request('GET','/status')[1])['last'],f'listDlcs {storage} 16')
+   result=self.mcp('tools/call',{'name':'list_installed_dlcs','arguments':{'storage':storage}})
+   self.assertFalse(result['result']['isError'])
+   self.assertEqual(json.loads(self.request('GET','/status')[1])['last'],f'listDlcs {storage} 0')
+  for query in ['', '?storage=system', '?storage=sd&cursor=1', '?storage=sd&cursor=-1', '?storage=sd&cursor=8208', '?storage=sd&cursor=not-a-number']:
+   self.assertEqual(self.request('GET','/dlcs'+query)[0],400,query)
+  for args in [{},{'storage':'system'},{'storage':'sd','cursor':1},{'storage':'sd','cursor':True}]:
+   self.assertEqual(self.mcp('tools/call',{'name':'list_installed_dlcs','arguments':args})['error']['code'],-32602,args)
  def test_json_rejects_duplicate_and_invalid_input(self):
   for text in [b'{"jsonrpc":"2.0","jsonrpc":"2.0","id":1,"method":"ping"}',b'{"id":1,}',b'[1,2]',b'{"id":01}',b'{"id":"\\uZZZZ"}']:
    self.assertEqual(self.request('POST','/mcp',text,headers={'Content-Type':'application/json'})[0],400)

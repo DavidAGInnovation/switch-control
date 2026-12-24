@@ -1,4 +1,4 @@
-# Switch Control 0.5.1 — installation and API
+# Switch Control 0.6.0 — installation and API
 
 The service runs directly on the Switch. Start with the installation steps in
 [README.md](../README.md); the public release uses SD-card installation.
@@ -41,6 +41,7 @@ Do not run multiple versions of the controller service simultaneously.
 ## Endpoints
 
 - `GET /status`, `GET /screenshot`, `GET /tools`.
+- `GET /titles?cursor=0`, `GET /dlcs?storage=sd&cursor=0`.
 - `POST /input/tap`, `/input/sequence`, `/input/stick`, `/input/clear`.
 - `GET /settings`; `POST /settings` with `name` and `value`: brightness, volume,
   automatic brightness, theme or nickname. Theme visibility may wait for HOME
@@ -100,8 +101,23 @@ The browser remote stays removed. No setup app is installed by the SD tree.
   NativeClient upload/download helpers stream with verification, progress
   callbacks and cancellation callbacks; keyboard interruption aborts work.
 - `GET /titles?cursor=0` / `list_installed_titles` page through installed
-  applications (16 records per page), with title ID, name, storage and version.
+  applications (16 records per page), with title ID, name, storage,
+  `base_version`, `patch_version` and `has_patch`. The reported `version` is the
+  larger installed version. `complete` reports application inventory coverage;
+  `dlc_inventory: true` advertises the separate DLC endpoint.
   Pages can change while installation records change.
+- `GET /dlcs?storage=sd&cursor=0` / `list_installed_dlcs` enumerate installed DLC
+  title IDs, numeric versions, storage and per-record `complete` flags. Select
+  `sd`, `internal` or `gamecard`; cursors are multiples of 16 and each page holds
+  at most 16 records. `available: false` identifies absent removable media;
+  `complete: false` with `enumeration_error` identifies an unreadable inventory.
+  Keep the same metadata `snapshot` digest across pages or discard the scan.
+  A record is complete only when all referenced registered content files exist
+  with their recorded sizes. This reports installation independently of tickets,
+  account ownership or public version coverage. Enumeration is bounded to 8,192
+  metadata keys per storage; exceeding the bound reports an incomplete scan.
+  Repeated DLC IDs select the latest registered version per storage; clients can
+  combine copies and use the highest complete installed copy.
 - `GET /network`, `/network/dns` / `network_status` report effective IP, mask,
   gateway, DNS and connection status; saved Wi-Fi credentials are never returned.
 - `GET /lifecycle` / `lifecycle_status` report PSC registration, sleep/wake

@@ -342,6 +342,7 @@ static bool input_error(int fd,const char *text){return sd_error(fd,text);}
 
 #ifdef ZA_WIFI_TLS
 #include "system-info.h"
+#include "dlc-inventory.h"
 #include "network-config.h"
 #include "clock-controls.h"
 #else
@@ -356,6 +357,7 @@ static bool dispatch(int fd, const char *line) {
     if(!strcmp(line,"networkInfo"))return native_network_info(fd);
     if(!strcmp(line,"lifecycleInfo"))return native_lifecycle_status(fd);
     if(!strncmp(line,"listTitles ",11)){char *end;unsigned long n=strtoul(line+11,&end,10);if(*end||n>100000)return sd_error(fd,"cursor");return native_titles(fd,(unsigned)n);}
+    if(!strncmp(line,"listDlcs ",9)){char storage[16],cursor[32],extra;uint64_t n;if(sscanf(line+9,"%15s %31s %c",storage,cursor,&extra)!=2||!sd_number(cursor,&n)||n>DLC_META_LIMIT)return sd_error(fd,"dlc-cursor-or-storage");return native_dlcs(fd,storage,(unsigned)n);}
     if(!strncmp(line,"input",5))return input_command(fd,line);
     if(input_job.active&&(!strncmp(line,"stick ",6)||!strncmp(line,"click",5)||!strncmp(line,"press ",6)||!strncmp(line,"release ",8)))return sd_error(fd,"input-busy");
     if(!strcmp(line,"detachController"))input_stop("cancelled");
@@ -386,7 +388,7 @@ static bool dispatch(int fd, const char *line) {
     }
     char op[32],arg[224],extra;u64 mask;
     if(!strcmp(line,"getTransport")) {const char *s=fd<0?"USB ZAU1 frame=4096 payload=4092 resident-read-only\n":"TCP ZAW1 authenticated resident-read-only\n";return send_all(fd,s,strlen(s));}
-    if(!strcmp(line,"getVersion"))return send_all(fd,"switch-control-0.5.1\n",21);
+    if(!strcmp(line,"getVersion"))return send_all(fd,"switch-control-0.6.0\n",21);
     if(!strcmp(line,"getReaderStatus")) {
         char s[240];int n=snprintf(s,sizeof(s),"RESIDENT uptime_ms=%" PRIu64 " firmware=%u.%u.%u controller=%u stage=%u stage_rc=%08X cleanup=%08X startup=%08X memory-read-only=1\n",
             armTicksToNs(svcGetSystemTick()-reader_started)/1000000,

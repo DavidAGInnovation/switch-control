@@ -4,7 +4,7 @@ Control an Atmosphère Nintendo Switch over your local network. HTTPS REST and
 Streamable HTTP MCP run directly on the console: no PC bridge or cloud service
 is needed. A Python command-line client is included.
 
-[Download v0.5.1](https://github.com/DavidAGInnovation/switch-control/releases/tag/v0.5.1)
+[Download v0.6.0](https://github.com/DavidAGInnovation/switch-control/releases/tag/v0.6.0)
 · [Installation and API](docs/RELEASE.md) · [License notices](docs/THIRD_PARTY.md)
 
 ## Features
@@ -14,6 +14,8 @@ is needed. A Python command-line client is included.
 - SD directory browsing, streaming transfers, SHA-256 verification, guarded
   replacement, cancellable verification jobs and log tailing.
 - Battery, charging, brightness, volume, theme, nickname and installed-title status.
+- Separate installed base/patch versions, plus paginated DLC inventory with
+  per-storage content completeness and snapshot checks.
 - Saved-profile DNS configuration, manual date/time and automatic clock sync.
 - DNS-SD discovery and native REST/MCP over certificate TLS; the companion PSK
   interface uses TLS 1.3 and a separate command-authentication key.
@@ -59,8 +61,11 @@ python3 -m switch_control --config /private/path/profile/config.json screenshot 
 ```
 
 Use an explicit IP instead of `auto` when multicast discovery is unavailable.
+For an already paired console, `auto` first resolves its stable hostname through
+the OS mDNS resolver, then falls back to DNS-SD discovery. Missing or ambiguous
+peers and macOS network-policy denials include destination/process diagnostics.
 The profile stores a trusted certificate and token file paths. Do not commit it.
-`GET /tools` and MCP `tools/list` describe all 33 typed tools.
+`GET /tools` and MCP `tools/list` describe all 34 typed tools.
 
 ## Build and test
 
@@ -98,7 +103,10 @@ above 64 MiB, cancellation, sleep/wake recovery, system settings, automatic DNS
 profile writes and clock writes with synchronization restored afterward. Manual
 DNS address changes are covered by host tests. Those hardware checks used
 v0.5.0. Version 0.5.1 removes game-specific reader commands and reorganizes the
-project; it is validated by the full host suite and Switch build. Reboot startup,
+project. Version 0.6.0 adds complete application-version and DLC inventories,
+paired-hostname resolution and guarded-update inventory checks. The inventory
+implementation was also checked in a development build on HOS 23.6.0;
+the 0.6.0 release is validated by the full host suite and Switch build. Reboot startup,
 other console/firmware combinations, a second physical client and the full 8 GiB
 file ceiling have not yet been exercised.
 

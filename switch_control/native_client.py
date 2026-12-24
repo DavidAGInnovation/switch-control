@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Optional client for the Switch's native HTTPS endpoints; no bridge server."""
-import argparse,base64,hashlib,http.client,json,os,socket,ssl,time,secrets
+import argparse,base64,errno,hashlib,http.client,json,os,socket,ssl,sys,time,secrets
 from pathlib import Path
 from .discovery import discover
 
@@ -30,18 +30,46 @@ def configure(host,key_file,tls_key_file,output):
 
 class NativeClient:
     def __init__(self,config):self._address=None;self._connection=None;self._last_request=0;self.config=json.loads(Path(config).read_text()) if isinstance(config,(str,Path)) else config
+    def resolve(self):
+        c=self.config
+        if c['host']!='auto':return c['host']
+        if self._address is not None:return self._address
+        hostname=c['hostname'].rstrip('.').lower()
+        # A paired console already has a stable name. Let the OS mDNS resolver
+        # resolve it instead of requiring a fresh service-browse response.
+        try:
+            endpoints=socket.getaddrinfo(hostname,c.get('port',7443),socket.AF_INET,socket.SOCK_STREAM)
+        except socket.gaierror:
+            endpoints=[]
+        if endpoints:
+            self._address=endpoints[0][4][0]
+        else:
+            addresses={p['host'] for p in discover() if p['hostname'].rstrip('.').lower()==hostname}
+            if not addresses:
+                raise ValueError(f'Paired Switch ({c["hostname"]}) was not found on the local network. '
+                                 'Wake the Switch and connect it to the same Wi-Fi/LAN as this Mac. '
+                                 'If it is already awake and connected, check that Switch Control is running '
+                                 'and local-network access is allowed.')
+            if len(addresses)>1:
+                raise ValueError(f'Multiple addresses advertise the paired Switch ({c["hostname"]}): '
+                                 +', '.join(sorted(addresses)))
+            self._address=addresses.pop()
+        return self._address
     def request(self,method,path,body=None,headers={}):
-        c=self.config;host=c['host']
-        if host=='auto' and self._address is None:
-            peers=[p for p in discover() if p['hostname'].lower()==c['hostname'].lower()]
-            if len(peers)!=1:raise ValueError('Paired Switch not uniquely discoverable')
-            self._address=peers[0]['host']
-        if host=='auto':host=self._address
+        c=self.config;host=self.resolve()
         hostname=c['hostname'];port=c.get('port',7443)
         context=ssl.create_default_context(cafile=c['certificate']) if self._connection is None else None
         class Direct(http.client.HTTPSConnection):
             def connect(self):
-                raw=socket.create_connection((host,port),self.timeout)
+                try:raw=socket.create_connection((host,port),self.timeout)
+                except OSError as exc:
+                    if exc.errno not in (errno.EHOSTUNREACH,errno.ENETUNREACH,errno.EACCES,errno.EPERM):raise
+                    detail=f'Cannot connect to paired Switch {hostname} ({host}:{port}): {exc.strerror or exc}. '
+                    detail+='Check that it is awake and connected to the same LAN. '
+                    if sys.platform=='darwin':
+                        detail+='If other programs can reach it, check outbound firewall rules (such as Little Snitch) and local-network access for this Python process and its launching app. '
+                        detail+=f'Python: {sys.executable}'
+                    raise OSError(exc.errno,detail.rstrip()) from exc
                 raw.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)
                 try:self.sock=context.wrap_socket(raw,server_hostname=hostname)
                 except BaseException:raw.close();raise

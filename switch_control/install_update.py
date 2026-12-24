@@ -11,7 +11,7 @@ def confirmation(host,key,op):
     with socket.create_connection((host,6015),timeout=10) as s:
         nonce=receive_exact(s,32);data=op.encode().ljust(8,b'\0');s.sendall(data+hmac.digest(key,nonce+data,'sha256'));return s.recv(256).decode().strip()
 
-def health(host,key,tls,expected,version='0.5.1'):
+def health(host,key,tls,expected,version='0.6.0'):
     import base64,ssl
     version_tuple=tuple(map(int,version.split('.')))
     info=json.loads(command(host,key,tls,'getApiInfo'));pem=base64.b64decode(info['certificate_base64'],validate=True)
@@ -36,10 +36,20 @@ def health(host,key,tls,expected,version='0.5.1'):
             clock=json.loads(client.request('GET','/settings/datetime'))
             if not isinstance(clock.get('timestamp'),int) or not isinstance(clock.get('automatic_sync'),bool):raise ValueError('Clock read unavailable')
             if any(x['name']=='set_dns' for x in tools['result']['tools']) is False:raise ValueError('DNS control missing')
+        dlc_inventory={}
+        if any(x['name']=='list_installed_dlcs' for x in tools['result']['tools']):
+            for storage in ('sd','internal','gamecard'):
+                page=json.loads(client.request('GET',f'/dlcs?storage={storage}&cursor=0'))
+                if (page.get('storage')!=storage or page.get('complete') is not True
+                    or type(page.get('available')) is not bool or type(page.get('total')) is not int
+                    or not 0<=page['total']<=8192 or not isinstance(page.get('dlcs'),list)
+                    or len(page['dlcs'])!=min(16,page['total']) or page.get('enumeration_error')!=''):
+                    raise ValueError('DLC inventory health check failed on '+storage)
+                dlc_inventory[storage]={'available':page['available'],'total':page['total']}
         from urllib.parse import quote
         actual=json.loads(client.request('GET','/hash?path='+quote('/atmosphere/contents/430000000000000D/exefs.nsp',safe='')))['sha256']
         if actual!=expected:raise ValueError('Service hash mismatch')
-        return {'passed':True,'native_https':True,'mcp':True,'status':status,'api_info':{k:v for k,v in info.items() if k!='certificate_base64'}}
+        return {'passed':True,'native_https':True,'mcp':True,'status':status,'dlc_inventory':dlc_inventory,'api_info':{k:v for k,v in info.items() if k!='certificate_base64'}}
 
 def install(bundle,host,key,tls,nxlink):
     bundle=Path(bundle)

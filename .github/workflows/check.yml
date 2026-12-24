@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
-          python-version: '3.13'
+          python-version: '3.15'
       - name: Install host dependencies
         run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libssl-dev
       - name: Build pinned host TLS dependency
@@ -31,13 +31,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
-          python-version: '3.13'
+          python-version: '3.15'
       - name: Build pinned Switch TLS dependency
         run: sh firmware/usb-resident/prepare_mbedtls.sh "$RUNNER_TEMP/mbedtls-switch"
       - name: Build SD install package
         run: python scripts/assemble_release.py "$RUNNER_TEMP/release" --mbedtls-root "$RUNNER_TEMP/mbedtls-switch"
       - name: Bundle matching dependency source
-        run: python scripts/dependency_source.py "$RUNNER_TEMP/mbedtls-switch" "$RUNNER_TEMP/release/switch-control-0.5.1-mbedtls-source.tar.gz"
+        run: python scripts/dependency_source.py "$RUNNER_TEMP/mbedtls-switch" "$RUNNER_TEMP/release/switch-control-0.6.0-mbedtls-source.tar.gz"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-build
