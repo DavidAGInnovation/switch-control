@@ -18,7 +18,7 @@ DRIVER = r'''
 #include <openssl/sha.h>
 typedef uint64_t u64;typedef uint32_t u32;typedef int32_t s32;typedef int64_t s64;typedef unsigned Result;
 typedef unsigned NcmStorageId;typedef unsigned NcmContentMetaType;typedef unsigned NcmContentInstallType;
-enum{NcmStorageId_SdCard=5,NcmStorageId_BuiltInUser=4,NcmStorageId_GameCard=2,NcmContentMetaType_Unknown=0,NcmContentMetaType_AddOnContent=0x82,NcmContentInstallType_Full=0};
+enum{NcmContentType_Meta=0,NcmContentType_Data=2,NcmStorageId_SdCard=5,NcmStorageId_BuiltInUser=4,NcmStorageId_GameCard=2,NcmContentMetaType_Unknown=0,NcmContentMetaType_AddOnContent=0x82,NcmContentInstallType_Full=0};
 typedef struct{u64 id;u32 version;unsigned char type,install_type,padding[2];}NcmContentMetaKey;
 typedef struct{unsigned char c[16];}NcmContentId;
 typedef struct{NcmContentId content_id;u32 size_low;unsigned char size_high,attr,content_type,id_offset;}NcmContentInfo;
@@ -53,8 +53,12 @@ static Result ncmContentMetaDatabaseList(NcmContentMetaDatabase*d,s32*total,s32*
 static Result ncmContentMetaDatabaseListContentInfo(NcmContentMetaDatabase*d,s32*count,NcmContentInfo*out,s32 capacity,const NcmContentMetaKey*key,s32 at){
  (void)d;assert(capacity==16);if(!strcmp(mode,"content-error")&&key->id==base+0x1004)return 1;
  if(!strcmp(mode,"empty-content")&&key->id==base+0x1005){*count=0;return 0;}
- int total=key->id==base+0x1006?17:1;*count=total-at;if(*count<0)*count=0;if(*count>capacity)*count=capacity;
- for(s32 i=0;i<*count;i++){memset(&out[i],0,sizeof(out[i]));memcpy(out[i].content_id.c,&key->id,sizeof(key->id));out[i].size_low=32;}
+ int total=key->id==base+0x1006?17:2;if(!strcmp(mode,"large"))total=18;*count=total-at;if(*count<0)*count=0;if(*count>capacity)*count=capacity;
+ for(s32 i=0;i<*count;i++){memset(&out[i],0,sizeof(out[i]));memcpy(out[i].content_id.c,&key->id,sizeof(key->id));out[i].size_low=32;
+  out[i].content_id.c[15]=(unsigned char)(at+i);
+  out[i].content_type=(at+i==0||!strcmp(mode,"duplicate-meta"))?NcmContentType_Meta:NcmContentType_Data;
+  if(!strcmp(mode,"no-meta"))out[i].content_type=NcmContentType_Data;
+ }
  return 0;
 }
 static Result ncmContentStorageHas(NcmContentStorage*s,bool*out,const NcmContentId*id){(void)s;u64 tid;memcpy(&tid,id->c,sizeof(tid));*out=strcmp(mode,"missing")||tid!=base+0x1002;return 0;}
@@ -96,6 +100,17 @@ class DlcInventoryTests(unittest.TestCase):
         ids = [record["title_id"] for record in first["dlcs"] + last["dlcs"]]
         self.assertEqual(ids, sorted(set(ids)))
 
+    def test_metadata_and_payload_ids_are_separate_and_complete(self):
+        rows = self.page()["dlcs"]
+        self.assertEqual(rows[0]["cnmt_content_id"], "01100100000000010000000000000000")
+        self.assertEqual(rows[0]["payload_content_ids"], ["01100100000000010000000000000001"])
+        self.assertEqual(len(rows[5]["payload_content_ids"]), 16)
+        for mode in ("no-meta", "duplicate-meta", "large"):
+            row = self.page(mode)["dlcs"][0]
+            self.assertTrue(row["complete"])
+            self.assertNotIn("cnmt_content_id", row)
+            self.assertNotIn("payload_content_ids", row)
+
     def test_absent_removable_storage_is_distinct_from_unreadable_storage(self):
         for storage, mode in (("gamecard", "normal"), ("sd", "absent")):
             page = self.page(mode, storage)
@@ -117,6 +132,8 @@ class DlcInventoryTests(unittest.TestCase):
                 page = self.page(mode)
                 record = next(record for record in page["dlcs"] if record["title_id"].endswith(suffix))
                 self.assertFalse(record["complete"])
+                self.assertNotIn("cnmt_content_id", record)
+                self.assertNotIn("payload_content_ids", record)
                 self.assertTrue(page["complete"])
 
     def test_invalid_storage_or_cursor_is_rejected(self):

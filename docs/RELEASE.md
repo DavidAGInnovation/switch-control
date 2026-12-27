@@ -124,6 +124,15 @@ The browser remote stays removed. No setup app is installed by the SD tree.
   metadata keys per storage; exceeding the bound reports an incomplete scan.
   Repeated DLC IDs select the latest registered version per storage; clients can
   combine copies and use the highest complete installed copy.
+  Current builds also return `cnmt_content_id` and `payload_content_ids`
+  together for complete records with one metadata archive and at most
+  16 other archives. Each ID is a 32-digit hexadecimal string. The array
+  excludes the metadata ID and has no ordering guarantee. Older builds
+  omit these fields. Missing fields mean the content identity is unknown.
+  Match a local package only when the metadata ID maps to one title,
+  version and full payload set across the selected storage locations.
+  These IDs come from the content database. The service checks installed
+  sizes and presence without hashing or exporting the installed files.
 - `GET /network`, `/network/dns` / `network_status` report effective IP, mask,
   gateway, DNS and connection status; saved Wi-Fi credentials are never returned.
 - `GET /lifecycle` / `lifecycle_status` report PSC registration, sleep/wake

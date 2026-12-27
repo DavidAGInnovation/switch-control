@@ -9,7 +9,14 @@ static int dlc_key_compare(const void *left,const void *right) {
     if(a->id!=b->id)return a->id<b->id?-1:1;
     return a->version>b->version?-1:a->version<b->version?1:0;
 }
-static bool dlc_content_present(NcmContentMetaDatabase *db,NcmContentStorage *store,const NcmContentMetaKey *key) {
+// Export a bounded inventory of registered IDs for comparison with a local
+// package. Never expose a partial set, even when presence checks succeed.
+#define DLC_PAYLOAD_LIMIT 16
+typedef struct {
+    NcmContentId meta, payload[DLC_PAYLOAD_LIMIT];
+    unsigned metas, count;
+} DlcIdentity;
+static bool dlc_content_present(NcmContentMetaDatabase *db,NcmContentStorage *store,const NcmContentMetaKey *key,DlcIdentity *identity) {
     NcmContentInfo info[16];bool any=false;
     for(s32 at=0;at<1024;at+=16){
         s32 count=0;Result rc=ncmContentMetaDatabaseListContentInfo(db,&count,info,16,key,at);
@@ -18,6 +25,13 @@ static bool dlc_content_present(NcmContentMetaDatabase *db,NcmContentStorage *st
             bool present=false;s64 size=0;u64 expected=((u64)info[i].size_high<<32)|info[i].size_low;
             if(R_FAILED(ncmContentStorageHas(store,&present,&info[i].content_id))||!present||
                R_FAILED(ncmContentStorageGetSizeFromContentId(store,&size,&info[i].content_id))||size<0||(u64)size!=expected)return false;
+            if(info[i].content_type==NcmContentType_Meta){
+                identity->meta=info[i].content_id;
+                identity->metas++;
+            }else{
+                if(identity->count<DLC_PAYLOAD_LIMIT)identity->payload[identity->count]=info[i].content_id;
+                identity->count++;
+            }
             any=true;SD_COOPERATE();
         }
         if(count<16)return any;
@@ -67,9 +81,25 @@ static bool native_dlcs(int fd,const char *storage,unsigned cursor) {
     if(complete&&available){
         end=cursor+DLC_PAGE_SIZE;if(end>total)end=total;
         for(unsigned i=cursor;ok&&i<end;i++){
-            bool present=dlc_content_present(&db,&store,&keys[i]);
-            char record[192];snprintf(record,sizeof(record),"%s{\"title_id\":\"%016llX\",\"version\":%u,\"storage\":\"%s\",\"complete\":%s}",i==cursor?"":",",(unsigned long long)keys[i].id,keys[i].version,storage,present?"true":"false");
-            ok=sd_reply(fd,record);SD_COOPERATE();
+            DlcIdentity identity={0};
+            bool present=dlc_content_present(&db,&store,&keys[i],&identity);
+            char record[192];
+            snprintf(record,sizeof(record),"%s{\"title_id\":\"%016llX\",\"version\":%u,\"storage\":\"%s\",\"complete\":%s",
+                     i==cursor?"":",",(unsigned long long)keys[i].id,keys[i].version,storage,present?"true":"false");
+            ok=sd_reply(fd,record);
+            if(ok&&present&&identity.metas==1&&identity.count<=DLC_PAYLOAD_LIMIT){
+                char hex[33];
+                sd_hex(hex,identity.meta.c,16);
+                snprintf(record,sizeof(record),",\"cnmt_content_id\":\"%s\",\"payload_content_ids\":[",hex);
+                ok=sd_reply(fd,record);
+                for(unsigned j=0;ok&&j<identity.count;j++){
+                    sd_hex(hex,identity.payload[j].c,16);
+                    snprintf(record,sizeof(record),"%s\"%s\"",j?",":"",hex);
+                    ok=sd_reply(fd,record);
+                }
+                ok=ok&&sd_reply(fd,"]");
+            }
+            ok=ok&&sd_reply(fd,"}");SD_COOPERATE();
         }
     }
     char finish[192];snprintf(finish,sizeof(finish),"],\"next\":%d,\"enumeration_error\":\"%s\"}\n",complete&&available&&end<total?(int)end:-1,error);

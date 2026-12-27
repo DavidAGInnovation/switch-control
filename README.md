@@ -15,7 +15,11 @@ is needed. A Python command-line client is included.
   replacement, cancellable verification jobs and log tailing.
 - Battery, charging, brightness, volume, theme, nickname and installed-title status.
 - Separate installed base/patch versions, plus paginated DLC inventory with
-  per-storage content completeness and snapshot checks.
+  per-storage content completeness and snapshot checks. Current source also
+  reports registered CNMT and payload content IDs for complete DLC entries.
+  Clients can match local archives to an installed title and version without
+  a ticket or certificate. See the [inventory API](docs/RELEASE.md). The
+  published 0.6.0 ZIP predates these optional fields.
 - Saved-profile DNS configuration, manual date/time and automatic clock sync.
 - DNS-SD discovery and native REST/MCP over certificate TLS; the companion PSK
   interface uses TLS 1.3 and a separate command-authentication key.
