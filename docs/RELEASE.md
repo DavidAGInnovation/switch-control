@@ -105,6 +105,12 @@ The browser remote stays removed. No setup app is installed by the SD tree.
   `base_version`, `patch_version` and `has_patch`. The reported `version` is the
   larger installed version. `complete` reports application inventory coverage;
   `dlc_inventory: true` advertises the separate DLC endpoint.
+  In builds with the inventory fix, `excluded` lists each application record
+  without a resolved base game by `title_id` and `reason`. Confirmed
+  `dlc_only`, `patch_only` and `patch_and_dlc_only` records do not make the
+  game list incomplete. Uncertain records are `unresolved` and set
+  `complete` to false. Follow `next` until -1, even on a short or empty
+  page. The cursor counts all scanned records, including exclusions.
   Pages can change while installation records change.
 - `GET /dlcs?storage=sd&cursor=0` / `list_installed_dlcs` enumerate installed DLC
   title IDs, numeric versions, storage and per-record `complete` flags. Select
