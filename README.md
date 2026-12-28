@@ -1,152 +1,61 @@
 # Switch Control
 
-Control an Atmosphère Nintendo Switch over your local network. HTTPS REST and
-Streamable HTTP MCP run directly on the console: no PC bridge or cloud service
-is needed. A Python command-line client is included.
+Control your Nintendo Switch over your local network. Take screenshots, send controller input, transfer SD card files and check installed games, updates and DLC. The service runs on the Switch and accepts HTTPS REST and MCP requests directly.
 
-[Download v0.6.0](https://github.com/DavidAGInnovation/switch-control/releases/tag/v0.6.0)
-· [Installation and API](docs/RELEASE.md) · [License notices](docs/THIRD_PARTY.md)
+**[Download Switch Control v0.6.0 (.zip)](https://github.com/DavidAGInnovation/switch-control/releases/download/v0.6.0/switch-control-0.6.0.zip)** · [Release notes](https://github.com/DavidAGInnovation/switch-control/releases/tag/v0.6.0) · [SHA-256 checksums](https://github.com/DavidAGInnovation/switch-control/releases/download/v0.6.0/SHA256SUMS)
 
-## Features
-
-- Screenshots, button chords, analog sticks and sequences of up to 32 steps.
-- Leased input with ownership tokens, renewal, cancellation and automatic release.
-- SD directory browsing, streaming transfers, SHA-256 verification, guarded
-  replacement, cancellable verification jobs and log tailing.
-- Battery, charging, brightness, volume, theme, nickname and installed-title status.
-- Separate installed base/patch versions, plus paginated DLC inventory with
-  per-storage content completeness and snapshot checks. Current source also
-  reports registered CNMT and payload content IDs for complete DLC entries.
-  Clients can match local archives to an installed title and version without
-  a ticket or certificate. See the [inventory API](docs/RELEASE.md). The
-  published 0.6.0 ZIP predates these optional fields.
-- Saved-profile DNS configuration, manual date/time and automatic clock sync.
-- DNS-SD discovery and native REST/MCP over certificate TLS; the companion PSK
-  interface uses TLS 1.3 and a separate command-authentication key.
-- Sleep/wake cleanup of input and partial transfers, then listener/discovery recovery.
+You’ll need a Switch running **Atmosphère**, an SD card and a client on the same trusted IPv4 network. The ZIP includes the service, setup helper and optional Python client.
 
 ## Install
 
-Requires an Atmosphère-capable Switch, an SD card and a reachable IPv4 LAN.
-Custom firmware installation is outside this project's scope.
+For an existing installation, [update without losing your pairing](docs/RELEASE.md#update-or-uninstall).
 
-1. Download the release ZIP and copy the **contents of `sd/`** to the SD card.
-2. Temporarily put `optional/switch-control-setup.nro` in `/switch/`.
-3. Boot Atmosphère, open the helper in hbmenu and press **A** to provision keys
-   and start the service. Existing valid keys are preserved.
-4. The helper shows the hostname and certificate fingerprint. Press **X** to
-   display the private bearer token. Trust the certificate only after checking
-   its SHA-256 fingerprint, and configure your REST/MCP client with that token.
-5. Exit with **PLUS**. You can remove the helper from `/switch/`; the service
-   stays in the background. There is no browser remote at the root URL.
+1. Power off the Switch fully and extract the ZIP on your computer.
+2. Copy the **contents of `sd/`** to the root of the SD card. Merge the `atmosphere/` folders to keep your existing files.
+3. Copy `optional/switch-control-setup.nro` to `/switch/` on the SD card.
+4. Boot Atmosphère, open **Switch Control Setup** in the Homebrew Menu and press **A**. The helper creates the pairing keys and starts the service. It preserves existing valid keys.
+5. Wait for the **API** and **MCP** addresses and the certificate fingerprint to appear. Leave this screen open for the next step.
 
-REST uses `https://switch-<device-id>.local:7443/status`; MCP uses the same host
-and port with `/mcp`. All commands require `Authorization: Bearer <token>`.
-The public `/certificate` endpoint supplies the certificate for fingerprint
-verification. Clients must support local-network access and the device's
-self-signed certificate. Never disable certificate verification as a workaround.
+## Connect a client
 
-The service cannot wake a sleeping console. Keep credentials private and use it
-on a trusted local network. See [security and credential handling](SECURITY.md).
+Using Python or [SwitchDrop](https://github.com/DavidAGInnovation/SwitchDrop)? Follow the [Python client setup](#optional-python-client). You can leave the token hidden.
+
+For a **REST or MCP client**, [verify the certificate fingerprint](docs/RELEASE.md#credentials-and-pairing) against the setup screen. Press **X** to show the token, set the client’s `Authorization: Bearer <token>` header, then press **X** again to hide it.
+
+| Client | First check |
+| --- | --- |
+| HTTPS REST | Send `GET /status` to the API address shown on the Switch. |
+| Streamable HTTP MCP | Use the displayed URL ending in `/mcp` and request `tools/list`. |
+
+**The token grants full control.** Keep it private, leave certificate verification enabled and never forward the service ports to the internet. [Security guide](SECURITY.md)
+
+Press **+** to close the helper. The service runs in the background while the console is awake. You can remove the setup NRO. There’s no browser dashboard.
 
 ## Optional Python client
 
-No third-party Python packages are required. Authenticated certificate bootstrap
-and the PSK interface require **Python 3.13+ with OpenSSL PSK support**.
-Copy the two provisioned 32-byte binary keys from the SD card into a private
-local directory, then run from this repository:
+Pairing requires **Python 3.13+ with OpenSSL PSK support**. No third-party Python packages are needed.
+
+1. Exit the helper with **+** and power off before removing the SD card. Copy `wifi.key` and `tls.key` from `/config/za-usb-control/` to a private folder on your computer.
+2. Reinsert the card and boot Atmosphère. On your computer, open a terminal in **`client/`** inside the extracted ZIP.
+3. Replace `/private/path` with your folder. This creates a profile at SwitchDrop’s expected location. Skip `configure` if that profile already exists.
 
 ```sh
+profile="$HOME/.config/switch-control/identity-free"
 python3 -m switch_control configure --host auto \
-  --key-file /private/path/wifi.key --tls-key-file /private/path/tls.key /private/path/profile
-python3 -m switch_control --config /private/path/profile/config.json status
-python3 -m switch_control --config /private/path/profile/config.json call tap_buttons '{"buttons":["A"]}'
-python3 -m switch_control --config /private/path/profile/config.json screenshot /private/path/screen.jpg
+  --key-file "/private/path/wifi.key" --tls-key-file "/private/path/tls.key" "$profile"
+python3 -m switch_control --config "$profile/config.json" status
 ```
 
-Use an explicit IP instead of `auto` when multicast discovery is unavailable.
-For an already paired console, `auto` first resolves its stable hostname through
-the OS mDNS resolver, then falls back to DNS-SD discovery. Missing or ambiguous
-peers and macOS network-policy denials include destination/process diagnostics.
-The profile stores a trusted certificate and token file paths. Do not commit it.
-`GET /tools` and MCP `tools/list` describe all 34 typed tools.
+A successful `status` request returns JSON. [More commands and connection help](docs/RELEASE.md#python-client)
 
-## Build and test
+## Documentation
 
-The service and setup helper build with Docker using the pinned
-`devkitpro/devkita64:20260219` toolchain and Mbed TLS 3.6.7 commit
-`068ff080b369adfac81509f9b57b2afabaf82dc5`.
-Run from a fresh checkout with Docker running:
+The v0.6.0 ZIP reports installed game, update and DLC versions. The [additional DLC content IDs](docs/RELEASE.md#installed-games-and-dlc) are available in newer source builds only.
 
-```sh
-sh firmware/usb-resident/prepare_mbedtls.sh /absolute/new/mbedtls-switch
-python3 scripts/assemble_release.py /absolute/new/release --mbedtls-root /absolute/new/mbedtls-switch
-```
+[API reference](docs/RELEASE.md#endpoints) · [Tested configurations and limits](docs/RELEASE.md#tested-scope-and-limits) · [Developer guide](docs/RELEASE.md#build-and-test)
 
-Output paths must not exist. The ZIP contains SD files, the optional helper,
-project source, client scripts, license notices, build metadata and a SHA-256
-manifest. No provisioned keys or certificates are bundled. The matching Mbed TLS
-source is also published as a separate release asset; see [THIRD_PARTY.md](docs/THIRD_PARTY.md).
+## License
 
-To run the full host suite (C compiler, OpenSSL development headers, pkg-config,
-Git, Make and a PSK-capable Python are required):
+[GPL-3.0-only](LICENSE) with the [libnx linking permission](LICENSE-EXCEPTION). See [third-party notices](docs/THIRD_PARTY.md). Switch Control is independent of Nintendo and Atmosphère.
 
-```sh
-sh scripts/prepare_host_mbedtls.sh /absolute/new/mbedtls-host
-ZA_MBEDTLS_HOST_ROOT=/absolute/new/mbedtls-host python3 scripts/check.py
-```
-
-CI runs the host tests with no skipped tests and builds the Switch package.
-The generated C tool schemas are checked against `switch_control/control.py`.
-
-## Tested scope and limits
-
-The service has been tested on one physical Switch running HOS 23.0.1. Live
-checks covered HTTPS/MCP, discovery, controller cleanup and leases, transfers
-above 64 MiB, cancellation, sleep/wake recovery, system settings, automatic DNS
-profile writes and clock writes with synchronization restored afterward. Manual
-DNS address changes are covered by host tests. Those hardware checks used
-v0.5.0. Version 0.5.1 removes game-specific reader commands and reorganizes the
-project. Version 0.6.0 adds complete application-version and DLC inventories,
-paired-hostname resolution and guarded-update inventory checks. The inventory
-implementation was also checked in a development build on HOS 23.6.0;
-the 0.6.0 release is validated by the full host suite and Switch build. Reboot startup,
-other console/firmware combinations, a second physical client and the full 8 GiB
-file ceiling have not yet been exercised.
-
-Files use bounded chunks and cooperative verification. The 8 GiB ceiling is
-subject to filesystem limits (FAT32 limits individual files to less than 4 GiB).
-Replacement is **not atomic across power loss**: retain hidden transfer/recovery
-files for inspection if interrupted. The API protects its credentials and
-service files, denies Nintendo-directory mutations, and requires games closed
-for Atmosphère writes. It does not mount NAND or save partitions.
-
-## Project layout
-
-| Directory | Contents |
-| --- | --- |
-| `firmware/` | Resident service, read-only reader, setup helper and maintainer updater. |
-| `switch_control/` | Python client package; run the HTTPS CLI with `python3 -m switch_control`. |
-| `tests/` | Host unit and integration tests. |
-| `scripts/` | Build, packaging, schema generation and verification tools. |
-| `docs/` | Detailed installation/API documentation and dependency license review. |
-| `licenses/` | Third-party license texts and attribution notices. |
-
-The read-only reader provides process metadata, memory mappings and bounded
-byte reads through Atmosphère's selected process. It uses no game-specific
-layouts, addresses or version checks. See the
-[reader details](docs/RELEASE.md#memory-diagnostics) before using foreground
-attachment. Credential paths and the PSK identity retain their historical names
-for compatibility with paired consoles.
-
-`firmware/file-update/` and `switch_control/install_update.py` retain the guarded
-updater's source for maintainers. They require an explicitly reviewed prior
-executable fingerprint and matching recovery app. The public package uses SD
-installation; it contains no updater pinned to a private development build.
-
-Project code is GPL-3.0-only with the additional libnx linking permission in
-[LICENSE-EXCEPTION](LICENSE-EXCEPTION). Linked libraries retain their own licenses
-and attributions. This project is independent of Nintendo and Atmosphère.
-
-This product includes software developed by Jonathan Stone and Jason R. Thorpe
-for the NetBSD Project.
+This product includes software developed by Jonathan Stone and Jason R. Thorpe for the NetBSD Project.

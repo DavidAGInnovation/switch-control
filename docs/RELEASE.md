@@ -1,8 +1,8 @@
 # Switch Control 0.6.0 — installation and API
 
-The service runs directly on the Switch. Start with the installation steps in
-[README.md](../README.md); the public release uses SD-card installation.
-The service ID is `430000000000000D` and HTTPS listens on port 7443.
+[Install](../README.md#install) · [Update or uninstall](#update-or-uninstall) · [Python client](#python-client) · [API](#endpoints) · [Build and test](#build-and-test)
+
+The service runs on the Switch under ID `430000000000000D`. HTTPS listens on port 7443.
 DNS-SD advertises `_switch-control._tcp.local` and the `/mcp` endpoint.
 The TLS-PSK compatibility interface listens on port 6012.
 
@@ -31,12 +31,38 @@ certificate and an `Authorization: Bearer <token>` header. Local certificate and
 LAN support depend on the client. Tools list schemas are available via `/tools`.
 No OAuth server, browser page or internet relay is provided.
 
-To update an existing installation, close the game, power off fully, back up
-the existing service executable, replace the two files under `sd/`, then boot
-Atmosphère. Preserve `/config/za-usb-control/` to retain pairing. To uninstall,
-power off and remove `/atmosphere/contents/430000000000000D/`; remove the setup
-NRO and credentials separately if no longer wanted. Remove stale keys from clients.
-Do not run multiple versions of the controller service simultaneously.
+## Update or uninstall
+
+**To update and keep your pairing**, download and extract the [release ZIP](https://github.com/DavidAGInnovation/switch-control/releases/download/v0.6.0/switch-control-0.6.0.zip).
+
+1. Close any running game and power the Switch off fully.
+2. Back up the current `/atmosphere/contents/430000000000000D/exefs.nsp` on your computer.
+3. Copy the contents of `sd/` to the SD card root. Replace the service’s `exefs.nsp` and `flags/boot2.flag`. Preserve `/config/za-usb-control/` and the rest of the SD card.
+4. Boot Atmosphère and check the connection with your existing client. Run only one version of the service at a time.
+
+**To uninstall**, power off and remove `/atmosphere/contents/430000000000000D/`.
+The setup NRO, credentials and client profiles are separate. Remove them if
+you no longer need them.
+
+## Python client
+
+[Pair the client](../README.md#optional-python-client) once. Run these examples
+from the ZIP’s `client/` folder or the repository root. Adjust the profile
+path if you chose a different directory. The examples read the console status,
+save a screenshot to a new file and press **A**. Check what’s on screen before
+running the last command.
+
+```sh
+profile="$HOME/.config/switch-control/identity-free"
+python3 -m switch_control --config "$profile/config.json" status
+python3 -m switch_control --config "$profile/config.json" screenshot screen.jpg
+python3 -m switch_control --config "$profile/config.json" call tap_buttons '{"buttons":["A"]}'
+```
+
+- **Existing profile** — `configure` creates a new directory and refuses to overwrite an existing one. Keep the profile private. It contains a token, a trusted certificate and a configuration file that references both by absolute path.
+- **Discovery** — If multicast discovery is unavailable, replace `--host auto` with `--host` followed by the console’s IPv4 address during setup. Once paired, `auto` tries the stable hostname through the system mDNS resolver before falling back to DNS-SD.
+- **Connection errors** — Keep the console awake. Check that the client has local network access and that only one matching console is reachable. On macOS, check the process named in the error message.
+- **Available tools** — `GET /tools` and MCP `tools/list` describe all 34 tools. Run `python3 -m switch_control --help` for CLI commands.
 
 ## Endpoints
 
@@ -70,8 +96,6 @@ if power is lost between renames. Directory pages can change while listed.
 
 ## Background jobs
 
-The browser remote stays removed. No setup app is installed by the SD tree.
-
 - `tap_sequence` and `run_input` accept up to 32 steps and 120 seconds total.
   Each step combines a button chord and both analog sticks, with 1..10000 ms
   duration and 0..10000 ms wait. `run_input` is also `POST /input/run`.
@@ -100,6 +124,14 @@ The browser remote stays removed. No setup app is installed by the SD tree.
 - `GET /files?path=...&tail=4096` and MCP `tail_file` read the end of a log.
   NativeClient upload/download helpers stream with verification, progress
   callbacks and cancellation callbacks; keyboard interruption aborts work.
+
+## Installed games and DLC
+
+The v0.6.0 ZIP includes both inventory endpoints. Two later source changes add
+the `excluded` list for application records and the optional DLC fields
+`cnmt_content_id` and `payload_content_ids`. Clients using the ZIP should
+allow for these fields to be absent.
+
 - `GET /titles?cursor=0` / `list_installed_titles` page through installed
   applications (16 records per page), with title ID, name, storage,
   `base_version`, `patch_version` and `has_patch`. The reported `version` is the
@@ -133,6 +165,9 @@ The browser remote stays removed. No setup app is installed by the SD tree.
   version and full payload set across the selected storage locations.
   These IDs come from the content database. The service checks installed
   sizes and presence without hashing or exporting the installed files.
+
+## Network and power
+
 - `GET /network`, `/network/dns` / `network_status` report effective IP, mask,
   gateway, DNS and connection status; saved Wi-Fi credentials are never returned.
 - `GET /lifecycle` / `lifecycle_status` report PSC registration, sleep/wake
@@ -140,9 +175,10 @@ The browser remote stays removed. No setup app is installed by the SD tree.
   fails. Sleep cancels input and unfinished transfers before filesystem sleep;
   wake/network changes rebuild both listeners without replaying commands.
 
+## File transfers and connections
+
 The optional Python client's `put` and `get` commands use the native API; add
 `--progress` for byte counts on stderr, and press Ctrl-C to cancel.
-All added features run on the Switch; no host bridge is introduced.
 
 HTTPS connections can carry consecutive requests, avoiding a TLS handshake for
 every chunk. Authentication is checked on every request. The server bounds
@@ -181,9 +217,6 @@ finished. The title inventory marks malformed/unavailable names with
   persist. If a clock write fails, the prior time and sync settings are restored
   where the native services permit, and rollback results are reported.
 
-These controls are available through the authenticated background service.
-No browser controls or Homebrew setup entry are reinstalled.
-
 ## Memory diagnostics
 
 These commands use the PSK interface and the debugger already owned by
@@ -204,6 +237,26 @@ interpret game data structures. Its commands use the selected process's reported
 metadata and mappings, without title or build restrictions. See
 `firmware/reader/source/main.c` for the command dispatcher.
 
+## Tested scope and limits
+
+| Build | Checks performed |
+| --- | --- |
+| v0.6.0 release | The full host suite and Switch build passed. There was no separate hardware run of the release binary. |
+| Development build on HOS 23.6.0 | Installed game and DLC inventory. |
+| v0.5.0 on one Switch running HOS 23.0.1 | HTTPS and MCP, discovery, controller cleanup and leases, transfers above 64 MiB, cancellation, sleep and wake, system settings, automatic DNS profile writes and clock changes with synchronization restored. |
+
+Host tests cover manual DNS address changes. Hardware checks have yet to cover
+startup after reboot, other console and firmware combinations, a second physical
+client or the full 8 GiB transfer limit.
+
+**File size limits** depend on the SD filesystem. Switch Control verifies files
+up to 8 GiB. FAT32 requires each file to be smaller than 4 GiB.
+
+**Power loss can interrupt a replacement.** Keep hidden transfer and recovery
+files for inspection. The API protects its own credentials and service files
+and blocks changes to the Nintendo directory. Close games before writing under
+`/atmosphere/`. The service never mounts NAND or save partitions.
+
 ## Maintainer updater source
 
 The public ZIP deliberately contains no prebuilt updater or legacy recovery app.
@@ -213,3 +266,34 @@ Its old-service fingerprint, backup directory and recovery program must match
 the intended installation. `switch_control/install_update.py` accepts only bundles containing
 an explicit updater path. The updater health-check/commit channel is temporary;
 ordinary installation needs only the SD instructions above.
+
+## Build and test
+
+The service and setup helper build with Docker using the pinned
+`devkitpro/devkita64:20260219` toolchain and Mbed TLS 3.6.7 commit
+`068ff080b369adfac81509f9b57b2afabaf82dc5`.
+Start Docker and run these commands from a fresh checkout or the ZIP’s
+`source/` directory. Choose new absolute paths outside the source tree.
+
+```sh
+sh firmware/usb-resident/prepare_mbedtls.sh /absolute/new/mbedtls-switch
+python3 scripts/assemble_release.py /absolute/new/release --mbedtls-root /absolute/new/mbedtls-switch
+```
+
+The ZIP contains SD files, the optional helper, project source, client scripts,
+license notices, build metadata and a SHA-256 manifest. No provisioned keys or certificates are bundled. The matching Mbed TLS
+source is also published as a separate release asset. See [third-party notices](THIRD_PARTY.md).
+
+### Host tests
+
+Install a C compiler, OpenSSL development headers, pkg-config, Git, Make
+and Python 3.13+ with OpenSSL PSK support. Use a separate, new directory
+for the host build of Mbed TLS.
+
+```sh
+sh scripts/prepare_host_mbedtls.sh /absolute/new/mbedtls-host
+ZA_MBEDTLS_HOST_ROOT=/absolute/new/mbedtls-host python3 scripts/check.py
+```
+
+CI runs the host tests with no skipped tests and builds the Switch package.
+The generated C tool schemas are checked against `switch_control/control.py`.
